@@ -20,3 +20,5 @@ export * from './newsletter.schema';
 export * from './cart.schema';
 export * from './analytics.schema';
 export * from './fraud-cache.schema';
+export * from './bridge.schema';
+export * from './bridge.schema';

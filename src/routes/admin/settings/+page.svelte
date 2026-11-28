@@ -268,6 +268,16 @@
 			desc: 'স্বয়ংক্রিয় আইভিআর কল কনফার্মেশন গেটওয়ে'
 		},
 		{
+			id: 'call-sms-bridge',
+			title: 'Call & SMS Bridge',
+			cardBg: 'bg-[#edf9f3]',
+			iconBg: 'bg-[#10b981]',
+			ringBorder: 'border-[#10b981]/40',
+			accentColor: 'text-[#10b981]',
+			iconType: 'phone',
+			desc: 'অ্যান্ড্রয়েড সিম কল/এসএমএস ব্রিজ ও পিসি কল রেকর্ডার সেটআপ'
+		},
+		{
 			id: 'bizmation-sync',
 			title: 'Bizmation Sync',
 			cardBg: 'bg-[#ecfeff]',
