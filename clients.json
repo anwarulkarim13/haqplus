@@ -12,5 +12,12 @@
     "github": false,
     "push": true,
     "note": "Poltisheba project"
+  },
+  {
+    "name": "poshak club",
+    "branch": "main",
+    "github": false,
+    "push": false,
+    "note": "Poshak Club fashion store"
   }
 ]

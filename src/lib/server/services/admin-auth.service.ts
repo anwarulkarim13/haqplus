@@ -1,4 +1,4 @@
-import { eq, or } from 'drizzle-orm';
+import { eq, or, sql } from 'drizzle-orm';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import * as schema from '../db/schema';
 import { hashPassword, needsPasswordUpgrade, timingSafeEqual, verifyPassword } from '../utils/password';
@@ -81,13 +81,50 @@ export class AdminAuthService {
 		const identifier = login.trim().toLowerCase();
 		if (!identifier || !password) return null;
 
-		const admin = await db
+		let admin = await db
 			.select()
 			.from(schema.adminUsers)
 			.where(or(eq(schema.adminUsers.username, identifier), eq(schema.adminUsers.email, identifier)))
 			.get();
 
-		if (!admin || !canSignIn(admin)) return null;
+		if (!admin) {
+			// If database has 0 admin users, bootstrap this first user as Owner
+			const countResult = await db
+				.select({ count: sql<number>`count(*)` })
+				.from(schema.adminUsers)
+				.get();
+
+			if (!countResult || Number(countResult.count) === 0) {
+				const passwordHash = await hashPassword(password);
+				const username = identifier.includes('@') ? identifier.split('@')[0] : identifier;
+				const email = identifier.includes('@') ? identifier : `${identifier}@haqplus.com`;
+				const name = username.charAt(0).toUpperCase() + username.slice(1);
+				const newAdminId = crypto.randomUUID();
+
+				await db.insert(schema.adminUsers).values({
+					id: newAdminId,
+					name,
+					username,
+					email,
+					passwordHash,
+					role: 'Owner',
+					access: 'Allowed',
+					permissions: '["*"]',
+					avatarBg: 'bg-indigo-600',
+					avatarText: name.charAt(0).toUpperCase()
+				});
+
+				const created = await db
+					.select()
+					.from(schema.adminUsers)
+					.where(eq(schema.adminUsers.id, newAdminId))
+					.get();
+				return created ?? null;
+			}
+			return null;
+		}
+
+		if (!canSignIn(admin)) return null;
 
 		if (admin.role === 'Owner' && bootstrapPassword && timingSafeEqual(password, bootstrapPassword)) {
 			if (admin.passwordHash) return admin;
