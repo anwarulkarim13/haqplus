@@ -1,4 +1,4 @@
-CREATE TABLE `fraud_cache` (
+CREATE TABLE IF NOT EXISTS `fraud_cache` (
 	`id` text PRIMARY KEY NOT NULL,
 	`phone` text NOT NULL,
 	`result_json` text NOT NULL,
@@ -9,5 +9,7 @@ CREATE TABLE `fraud_cache` (
 	`checked_at` integer NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)),
 	`updated_at` integer NOT NULL DEFAULT (cast(unixepoch('subsecond') * 1000 as integer))
 );
-CREATE INDEX `fraud_cache_phone_idx` ON `fraud_cache` (`phone`);
-CREATE INDEX `fraud_cache_risk_idx` ON `fraud_cache` (`risk_tag`);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `fraud_cache_phone_idx` ON `fraud_cache` (`phone`);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS `fraud_cache_risk_idx` ON `fraud_cache` (`risk_tag`);
