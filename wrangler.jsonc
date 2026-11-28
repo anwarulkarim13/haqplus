@@ -6,7 +6,7 @@
 	"compatibility_flags": ["nodejs_compat"],
 	"vars": {
 		"ORIGIN": "https://seedbd.shop",
-		"R2_PUBLIC_URL": "https://pub-fe7043cdba5e4550a7e594df8db06129.r2.dev"
+		"R2_PUBLIC_URL": "https://pub-748af61325584946a71e672675a7d6c8.r2.dev"
 	},
 	"assets": {
 		"binding": "ASSETS",

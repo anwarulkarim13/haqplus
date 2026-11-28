@@ -8,7 +8,7 @@ export interface UploadOptions {
 	mimeType?: string;
 }
 
-export const R2_DEFAULT_PUBLIC_URL = 'https://pub-fe7043cdba5e4550a7e594df8db06129.r2.dev';
+export const R2_DEFAULT_PUBLIC_URL = 'https://pub-748af61325584946a71e672675a7d6c8.r2.dev';
 
 export class R2Service {
 	/**
