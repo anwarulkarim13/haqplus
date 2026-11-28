@@ -33,8 +33,8 @@
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "aura",
-			"database_id": "85e821c2-73e0-4490-b87a-66babacf5720",
+			"database_name": "haqplus",
+			"database_id": "d89c0dc9-e352-4452-bf32-95533509bb67",
 			"migrations_dir": "drizzle"
 		}
 	]
