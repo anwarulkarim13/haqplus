@@ -1,11 +1,17 @@
 import { json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { authenticateBridgeRequest } from '#lib/server/bridge-auth';
-import { bridgeCommands } from '#lib/server/db/schemas/bridge.schema';
-import { R2Service } from '#lib/server/services/r2.service';
+import { BridgeService, MAX_RECORDING_BYTES, isAcceptedRecording } from '#lib/server/services/bridge.service';
 
 export const POST: RequestHandler = async ({ request, platform }) => {
+	const declaredLength = Number(request.headers.get('content-length') || 0);
+	if (declaredLength > MAX_RECORDING_BYTES + 1024 * 1024) {
+		return json(
+			{ success: false, message: `Recording too large (max ${Math.round(MAX_RECORDING_BYTES / 1048576)} MB)` },
+			{ status: 413 }
+		);
+	}
+
 	let formData: FormData;
 	try {
 		formData = await request.formData();
@@ -13,9 +19,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		return json({ success: false, message: 'Invalid multipart form data' }, { status: 400 });
 	}
 
-	const audioFile = formData.get('audio') as File | null;
+	const audio = formData.get('audio');
 	const commandId = String(formData.get('commandId') || '').trim();
-	const phone = String(formData.get('phone') || '').trim();
 	const voicePreset = String(formData.get('voicePreset') || '').trim();
 	const durationSecRaw = Number(formData.get('durationSec') || 0);
 	const durationSec = Number.isFinite(durationSecRaw) ? durationSecRaw : 0;
@@ -25,31 +30,33 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		return json({ success: false, message: auth.message }, { status: auth.status });
 	}
 
-	if (!audioFile || !commandId) {
+	if (!(audio instanceof File) || audio.size === 0 || !commandId) {
 		return json({ success: false, message: 'Missing audio or commandId' }, { status: 400 });
 	}
+	if (audio.size > MAX_RECORDING_BYTES) {
+		return json({ success: false, message: 'Recording too large' }, { status: 413 });
+	}
+	if (!isAcceptedRecording(audio)) {
+		return json({ success: false, message: 'Unsupported audio type' }, { status: 415 });
+	}
 
-	const safePhone = phone.replace(/\D/g, '') || 'unknown';
-	const safeCmdId = commandId.replace(/[^a-zA-Z0-9_-]/g, '') || 'cmd';
-	const filename = `${Date.now()}_${safePhone}_${safeCmdId}.wav`;
-
-	const bytes = await audioFile.arrayBuffer();
-	const uploaded = await R2Service.uploadBuffer(bytes, {
-		platform,
-		folder: 'recordings',
-		filename,
-		mimeType: audioFile.type || 'audio/wav'
-	});
-
-	await auth.db
-		.update(bridgeCommands)
-		.set({
-			recordingUrl: uploaded.url,
+	try {
+		const stored = await BridgeService.storeRecording(auth.db, platform, {
+			commandId,
+			file: audio,
 			durationSec,
-			...(voicePreset ? { voicePreset } : {}),
-			updatedAt: new Date()
-		})
-		.where(eq(bridgeCommands.id, commandId));
+			voicePreset
+		});
+		if (!stored.found) {
+			return json({ success: false, message: 'Unknown commandId' }, { status: 404 });
+		}
+	} catch (err) {
+		console.error('Bridge recording upload failed:', err);
+		return json({ success: false, message: 'Recording storage failed' }, { status: 500 });
+	}
 
-	return json({ success: true, recordingUrl: uploaded.url }, { status: 201 });
+	return json(
+		{ success: true, recordingUrl: `/api/admin/bridge/recordings/${commandId}` },
+		{ status: 201 }
+	);
 };

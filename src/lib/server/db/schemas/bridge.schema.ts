@@ -31,8 +31,12 @@ export const bridgeCommands = sqliteTable(
 		status: text('status', { enum: BRIDGE_COMMAND_STATUSES }).notNull().default('PENDING'),
 		audioRoute: text('audio_route'),
 		recordingUrl: text('recording_url'),
+		/** Private R2 object key. Played back only through /api/admin/bridge/recordings/[id]. */
+		recordingKey: text('recording_key'),
 		durationSec: real('duration_sec'),
 		errorMessage: text('error_message'),
+		/** Admin who queued the command. */
+		createdBy: text('created_by'),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull(),
@@ -43,7 +47,8 @@ export const bridgeCommands = sqliteTable(
 	},
 	(table) => [
 		index('bridge_commands_status_created_idx').on(table.status, table.createdAt),
-		index('bridge_commands_order_idx').on(table.orderId)
+		index('bridge_commands_order_idx').on(table.orderId),
+		index('bridge_commands_type_status_idx').on(table.type, table.status, table.updatedAt)
 	]
 );
 

@@ -18,6 +18,10 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.test
+
+# Python
+__pycache__/
+*.py[cod]
 .dev.vars
 
 # Vite

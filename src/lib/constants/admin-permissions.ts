@@ -304,6 +304,8 @@ const ADMIN_API_RULES: { prefix: string; menus: string[] | 'route' }[] = [
 	{ prefix: '/api/admin/media', menus: MEDIA_MENU_IDS },
 	{ prefix: '/api/admin/customers', menus: ['customers'] },
 	{ prefix: '/api/admin/courier', menus: ['orders'] },
+	// Click-to-call and SMS from order pages, plus the console on the bridge settings page.
+	{ prefix: '/api/admin/bridge', menus: ['orders', 'settings'] },
 	{ prefix: '/api/admin/daily-target', menus: ['daily-target'] }
 ];
 

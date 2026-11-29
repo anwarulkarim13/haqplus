@@ -1,8 +1,7 @@
 import { json } from '@sveltejs/kit';
-import { asc, eq, inArray } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
-import { authenticateBridgeRequest } from '#lib/server/bridge-auth';
-import { bridgeCommands } from '#lib/server/db/schemas/bridge.schema';
+import { authenticateBridgeRequest, runInBackground } from '#lib/server/bridge-auth';
+import { BridgeService } from '#lib/server/services/bridge.service';
 
 export const GET: RequestHandler = async ({ request, platform }) => {
 	const auth = await authenticateBridgeRequest(request, platform, '');
@@ -10,24 +9,13 @@ export const GET: RequestHandler = async ({ request, platform }) => {
 		return json({ success: false, message: auth.message }, { status: auth.status });
 	}
 
-	const pending = await auth.db
-		.select()
-		.from(bridgeCommands)
-		.where(eq(bridgeCommands.status, 'PENDING'))
-		.orderBy(asc(bridgeCommands.createdAt))
-		.limit(20);
+	await runInBackground(platform, BridgeService.touchHeartbeat(auth.db, 'appLastSeenAt', auth.config.appLastSeenAt));
 
-	if (pending.length > 0) {
-		const ids = pending.map((c) => c.id);
-		await auth.db
-			.update(bridgeCommands)
-			.set({ status: 'DISPATCHED', updatedAt: new Date() })
-			.where(inArray(bridgeCommands.id, ids));
-	}
+	const claimed = await BridgeService.dispatchPending(auth.db);
 
 	return json({
 		success: true,
-		commands: pending.map((cmd) => ({
+		commands: claimed.map((cmd) => ({
 			id: cmd.id,
 			type: cmd.type,
 			phone: cmd.phone,

@@ -1,12 +1,12 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "haqplus",
+	"name": "sveltekit-lp",
 	"pages_build_output_dir": ".svelte-kit/cloudflare",
 	"compatibility_date": "2024-09-23",
 	"compatibility_flags": ["nodejs_compat"],
 	"vars": {
-		"ORIGIN": "https://haqplus.pages.dev",
-		"R2_PUBLIC_URL": "https://pub-748af61325584946a71e672675a7d6c8.r2.dev"
+		"ORIGIN": "https://seedbd.shop",
+		"R2_PUBLIC_URL": "https://pub-fe7043cdba5e4550a7e594df8db06129.r2.dev"
 	},
 	"r2_buckets": [
 		{
@@ -17,8 +17,8 @@
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "haqplus",
-			"database_id": "d89c0dc9-e352-4452-bf32-95533509bb67",
+			"database_name": "aura",
+			"database_id": "85e821c2-73e0-4490-b87a-66babacf5720",
 			"migrations_dir": "drizzle"
 		}
 	]

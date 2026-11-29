@@ -1,5 +1,6 @@
 import { getDb } from '#lib/server/db/index';
 import { SettingsService } from '#lib/server/services/settings.service';
+import { BRIDGE_SETTINGS_GROUP } from '#lib/server/services/bridge.service';
 
 export interface BridgeConfig {
 	enabled: boolean;
@@ -8,6 +9,10 @@ export interface BridgeConfig {
 	apiSecret: string;
 	defaultSimSlot: number;
 	defaultVoicePreset: string;
+	/** Epoch ms of the last Android app poll (heartbeat). */
+	appLastSeenAt: number;
+	/** Epoch ms of the last PC recorder poll (heartbeat). */
+	recorderLastSeenAt: number;
 }
 
 const MAX_TIMESTAMP_DRIFT_MS = 5 * 60 * 1000;
@@ -43,7 +48,7 @@ export async function getBridgeConfig(platform: App.Platform | undefined): Promi
 	config: BridgeConfig;
 }> {
 	const db = getDb(platform);
-	const saved = await SettingsService.getSettingsGroup(db, 'call_sms_bridge');
+	const saved = await SettingsService.getSettingsGroup(db, BRIDGE_SETTINGS_GROUP);
 	return {
 		db,
 		config: {
@@ -52,7 +57,9 @@ export async function getBridgeConfig(platform: App.Platform | undefined): Promi
 			apiKey: String(saved.apiKey || ''),
 			apiSecret: String(saved.apiSecret || ''),
 			defaultSimSlot: Number(saved.defaultSimSlot ?? 0) === 1 ? 1 : 0,
-			defaultVoicePreset: String(saved.defaultVoicePreset || 'Normal')
+			defaultVoicePreset: String(saved.defaultVoicePreset || 'Normal'),
+			appLastSeenAt: Number(saved.appLastSeenAt) || 0,
+			recorderLastSeenAt: Number(saved.recorderLastSeenAt) || 0
 		}
 	};
 }
@@ -98,4 +105,15 @@ export async function authenticateBridgeRequest(
 	}
 
 	return { ok: true, db, config };
+}
+
+/** Runs non-critical work after the response when the platform allows it. */
+export function runInBackground(platform: App.Platform | undefined, work: Promise<unknown>): Promise<unknown> | void {
+	const safe = work.catch((err) => console.warn('Bridge background task failed:', err));
+	const ctx = (platform as any)?.ctx;
+	if (ctx?.waitUntil) {
+		ctx.waitUntil(safe);
+		return;
+	}
+	return safe;
 }

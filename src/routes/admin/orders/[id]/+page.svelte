@@ -17,6 +17,7 @@
 		OrderCallNotes,
 		OrderVisitorMetaCard
 	} from '../../_components/orders/index.ts';
+	import { BridgeOrderPanel } from '../../_components/bridge/index.ts';
 
 	let { data }: { data: any } = $props();
 
@@ -409,6 +410,18 @@
 					handleAddNote(`পার্সেল ${res.courierName}-এ বুকিং সম্পন্ন। ট্র্যাকিং আইডি: ${res.trackingCode}`);
 				}}
 			/>
+
+			<!-- SIM Call & SMS via Android Bridge (hidden while the bridge is off) -->
+			{#key orderId}
+				<BridgeOrderPanel
+					{orderId}
+					orderNumber={data.order?.orderNumber}
+					{customerName}
+					{customerPhone}
+					{totalPayable}
+					storeName={data.websiteInfo?.websiteName || 'Store'}
+				/>
+			{/key}
 
 			<!-- SmartPOS Fraud Check -->
 			<SmartPosFraudCard phone={customerPhone} />

@@ -1,12 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { authenticateBridgeRequest } from '#lib/server/bridge-auth';
-import {
-	BRIDGE_COMMAND_STATUSES,
-	bridgeCommands,
-	type BridgeCommandStatus
-} from '#lib/server/db/schemas/bridge.schema';
+import { BRIDGE_COMMAND_STATUSES, type BridgeCommandStatus } from '#lib/server/db/schemas/bridge.schema';
+import { BridgeService } from '#lib/server/services/bridge.service';
 
 export const POST: RequestHandler = async ({ request, platform }) => {
 	const rawBody = await request.text();
@@ -23,37 +19,22 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	}
 
 	const commandId = String(body.commandId || '').trim();
-	const statusRaw = String(body.status || '').trim().toUpperCase();
+	const status = String(body.status || '').trim().toUpperCase();
 
 	if (!commandId) {
 		return json({ success: false, message: 'Missing commandId' }, { status: 400 });
 	}
-	if (!(BRIDGE_COMMAND_STATUSES as readonly string[]).includes(statusRaw)) {
-		return json({ success: false, message: `Invalid status: ${statusRaw}` }, { status: 400 });
+	if (!(BRIDGE_COMMAND_STATUSES as readonly string[]).includes(status) || status === 'PENDING') {
+		return json({ success: false, message: `Invalid status: ${status}` }, { status: 400 });
 	}
 
-	const updateData: {
-		status: BridgeCommandStatus;
-		updatedAt: Date;
-		audioRoute?: string | null;
-		voicePreset?: string | null;
-		errorMessage?: string | null;
-	} = {
-		status: statusRaw as BridgeCommandStatus,
-		updatedAt: new Date()
-	};
+	const result = await BridgeService.applyStatusReport(auth.db, commandId, {
+		status: status as BridgeCommandStatus,
+		audioRoute: body.audioRoute === undefined ? undefined : (body.audioRoute as string | null),
+		voicePreset: body.voicePreset === undefined ? undefined : (body.voicePreset as string | null),
+		error: body.error === undefined ? undefined : (body.error as string | null)
+	});
 
-	if (body.audioRoute !== undefined) {
-		updateData.audioRoute = body.audioRoute ? String(body.audioRoute) : null;
-	}
-	if (body.voicePreset !== undefined) {
-		updateData.voicePreset = body.voicePreset ? String(body.voicePreset) : null;
-	}
-	if (body.error !== undefined) {
-		updateData.errorMessage = body.error ? String(body.error) : null;
-	}
-
-	await auth.db.update(bridgeCommands).set(updateData).where(eq(bridgeCommands.id, commandId));
-
-	return json({ success: true });
+	// Unknown ids (e.g. a command from another website profile) are acknowledged so the app does not retry.
+	return json({ success: true, found: result.found, applied: result.applied });
 };

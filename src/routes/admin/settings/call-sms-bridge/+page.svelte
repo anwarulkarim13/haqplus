@@ -2,6 +2,9 @@
 	import { page } from '$app/state';
 	import { submitAction } from '#lib/client/submit-action';
 	import { toast } from 'svelte-sonner';
+	import { confirmModal } from '#lib/stores/confirm.svelte';
+	import { BRIDGE_VOICE_PRESETS } from '#lib/constants/bridge';
+	import { BridgeConsole } from '../../_components/bridge/index.ts';
 	import {
 		Alert,
 		AlertDescription,
@@ -21,9 +24,13 @@
 		KeyRound,
 		PhoneCall,
 		RefreshCw,
+		Monitor,
 		ShieldCheck,
 		Smartphone
 	} from 'lucide-svelte';
+
+	/** What the server sends instead of a saved secret (see makeSettingsPage). */
+	const MASKED_SECRET = '••••••••';
 
 	let { data } = $props();
 	const saved = data.settings ?? {};
@@ -40,8 +47,18 @@
 	let isSaved = $state(false);
 	let saveMessage = $state('Call & SMS Bridge Settings Saved!');
 
+	let consoleKey = $state(0);
+
 	let bridgeBaseUrl = $derived(page.url.origin);
 	let hasCredentials = $derived(apiKey.trim().length > 0 && apiSecret.trim().length > 0);
+	let secretIsMasked = $derived(apiSecret === MASKED_SECRET);
+	let recorderEnv = $derived(
+		[
+			`set BRIDGE_WEBSITE_URL=${bridgeBaseUrl}`,
+			`set BRIDGE_API_KEY=${apiKey.trim()}`,
+			`set BRIDGE_API_SECRET=${secretIsMasked ? '(সেভ করা Secret — অ্যাপ থেকে কপি করুন)' : apiSecret.trim()}`
+		].join('\n')
+	);
 
 	function randomHex(bytes: number): string {
 		const arr = new Uint8Array(bytes);
@@ -49,9 +66,19 @@
 		return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
 	}
 
-	function generateCredentials() {
+	async function generateCredentials() {
+		if (hasCredentials) {
+			const ok = await confirmModal({
+				title: 'নতুন Key ও Secret তৈরি করবেন?',
+				message:
+					'সেভ করার পর পুরোনো Key/Secret আর কাজ করবে না। Android অ্যাপ ও PC রেকর্ডারে নতুনগুলো বসাতে হবে।',
+				confirmText: 'হ্যাঁ, নতুন তৈরি করুন',
+				variant: 'warning'
+			});
+			if (!ok) return;
+		}
 		apiKey = `brg_live_${randomHex(10)}`;
-		apiSecret = randomHex(24);
+		apiSecret = `sec_${randomHex(24)}`;
 		showSecret = true;
 		toast.success('নতুন API Key ও Secret জেনারেট হয়েছে — Save Settings এ ক্লিক করুন');
 	}
@@ -59,6 +86,10 @@
 	async function copyText(value: string, label: string) {
 		if (!value) {
 			toast.error(`${label} খালি আছে`);
+			return;
+		}
+		if (value.includes(MASKED_SECRET)) {
+			toast.error('সেভ করা Secret নিরাপত্তার জন্য দেখানো হয় না। অ্যাপ থেকে কপি করুন অথবা Auto Generate করুন।');
 			return;
 		}
 		try {
@@ -97,6 +128,7 @@
 		isSaved = true;
 		saveMessage = msg;
 		toast.success('Bridge সেটিংস সংরক্ষিত হয়েছে');
+		consoleKey += 1;
 		setTimeout(() => (isSaved = false), 3000);
 	}
 </script>
@@ -105,7 +137,7 @@
 	<title>Call & SMS Bridge Settings | Admin</title>
 </svelte:head>
 
-<div class="space-y-6 max-w-2xl mx-auto p-4 sm:p-6">
+<div class="space-y-6 max-w-4xl mx-auto p-4 sm:p-6">
 	{#if isSaved}
 		<div class="fixed bottom-6 right-6 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-bottom-4">
 			<CheckCircle2 class="w-4 h-4" />
@@ -256,6 +288,7 @@
 							type="button"
 							variant="outline"
 							size="sm"
+							disabled={secretIsMasked}
 							onclick={() => (showSecret = !showSecret)}
 							class="shrink-0 bg-white"
 							aria-label={showSecret ? 'Hide secret' : 'Show secret'}
@@ -266,9 +299,24 @@
 								<Eye class="w-3.5 h-3.5" />
 							{/if}
 						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={secretIsMasked}
+							onclick={() => copyText(apiSecret, 'API Secret')}
+							class="shrink-0 gap-1.5 bg-white"
+						>
+							<Copy class="w-3.5 h-3.5" />
+							<span>Copy</span>
+						</Button>
 					</div>
 					<p class="text-[11px] text-slate-400">
-						নিরাপত্তার জন্য সেভ করা Secret রিলোডের পর মাস্ক করা থাকবে (`••••••••`)।
+						{#if secretIsMasked}
+							সেভ করা Secret নিরাপত্তার জন্য লুকানো আছে। বদলাতে নতুন Secret পেস্ট করুন বা Auto Generate করুন।
+						{:else}
+							সেভ করার পর রিলোড দিলে Secret আর দেখা যাবে না — তার আগেই অ্যাপ ও PC রেকর্ডারে কপি করে নিন।
+						{/if}
 					</p>
 				</div>
 			</div>
@@ -293,10 +341,9 @@
 						bind:value={defaultVoicePreset}
 						class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
 					>
-						<option value="Normal">Normal</option>
-						<option value="Deep Male">Deep Male</option>
-						<option value="Warm Female">Warm Female</option>
-						<option value="Clear Support">Clear Support</option>
+						{#each BRIDGE_VOICE_PRESETS as preset (preset)}
+							<option value={preset}>{preset}</option>
+						{/each}
 					</select>
 				</div>
 			</div>
@@ -304,10 +351,10 @@
 			<Alert class="bg-slate-50 border-slate-200">
 				<ShieldCheck class="w-4 h-4 text-emerald-600" />
 				<AlertDescription class="text-[11px] text-slate-600 leading-relaxed">
-					<strong class="text-slate-800">সেটআপ নির্দেশিকা:</strong> মোবাইল অ্যাপ থেকে <code>API Key</code> ও
-					<code>API Secret</code> কপি করে এখানে সেভ করুন (অথবা Auto Generate ব্যবহার করে অ্যাপে বসান)। পরবর্তীতে
-					<code>/api/bridge/*</code> এন্ডপয়েন্ট যুক্ত হলে অ্যাপের <strong>Test Ping</strong> দিয়ে সরাসরি কানেকশন
-					ভেরিফাই করা যাবে।
+					<strong class="text-slate-800">সেটআপ নির্দেশিকা:</strong> (১) মোবাইল অ্যাপ থেকে <code>API Key</code> ও
+					<code>API Secret</code> কপি করে এখানে বসান, অথবা এখানে Auto Generate করে অ্যাপের "Add Site" ফর্মে বসান —
+					দুই জায়গায় একই মান থাকতে হবে। (২) চালু করে Save দিন। (৩) অ্যাপে <strong>Test Ping</strong> চাপুন — সবুজ ✓
+					এলে সংযোগ ঠিক আছে। নিচের কনসোলে অ্যাপ "অনলাইন" দেখালে একটি টেস্ট কল দিয়ে দেখুন।
 				</AlertDescription>
 			</Alert>
 		</div>
@@ -322,4 +369,34 @@
 			<span>{isSaving ? 'সংরক্ষণ হচ্ছে...' : 'Bridge সেটিংস সংরক্ষণ করুন'}</span>
 		</Button>
 	</Card>
+
+	<Card class="p-6 space-y-3 bg-white border border-slate-200/90 shadow-2xs rounded-3xl">
+		<div class="flex items-center justify-between gap-3">
+			<div class="flex items-center gap-2">
+				<Monitor class="w-4 h-4 text-slate-700" />
+				<h4 class="text-sm font-bold text-slate-900">PC Call Recorder সেটআপ (Windows)</h4>
+			</div>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onclick={() => copyText(recorderEnv, 'Recorder সেটিংস')}
+				disabled={!apiKey.trim() || secretIsMasked}
+				class="gap-1.5"
+			>
+				<Copy class="w-3.5 h-3.5" />
+				<span>Copy</span>
+			</Button>
+		</div>
+		<p class="text-[11px] text-slate-500">
+			<code>pc-bluetooth-recorder</code> ফোল্ডারে Command Prompt খুলে নিচের লাইনগুলো চালান, তারপর একই উইন্ডোতে
+			<code>python pc_bluetooth_call_recorder.py</code> চালু করুন। কল <strong>IN_CALL</strong> হলেই রেকর্ডিং শুরু হবে,
+			শেষে নিচের কল লগে প্লেয়ারসহ চলে আসবে।
+		</p>
+		<pre class="overflow-x-auto rounded-xl bg-slate-900 p-3 text-[11px] leading-relaxed text-emerald-300">{recorderEnv}</pre>
+	</Card>
+
+	{#key consoleKey}
+		<BridgeConsole />
+	{/key}
 </div>
